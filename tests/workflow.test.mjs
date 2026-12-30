@@ -76,6 +76,36 @@ test('the planner rejects duplicate IDs, missing dependencies and cycles before 
   ]) assert.throws(() => run.plan(input));
 });
 
+test('the plan preserves an approval declared by a class accessor', async () => {
+  let calls = 0;
+  class Review {
+    id = 'review';
+    agent = 'worker';
+    input = 'draft';
+    get approval() { return true; }
+  }
+  const run = workflow([agent('worker', () => { calls++; return 'done'; })]);
+  const pending = await run.run([new Review()]);
+  assert.equal(pending.status, 'waiting');
+  assert.equal(calls, 0);
+  const final = await run.resume(pending.id, {review: true});
+  assert.equal(final.outputs.review, 'done');
+  assert.equal(calls, 1);
+});
+
+test('a synchronous result past the deadline cannot publish output or messages', async () => {
+  const run = workflow([agent('worker', ctx => {
+    ctx.send('next', 'late');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    return 'late';
+  })], {timeoutMs: 5});
+  const result = await run.run([task('start', 'worker'), task('next', 'worker', ['start'])]);
+  assert.equal(result.tasks.start.errorCode, 'task.timeout');
+  assert.equal(result.tasks.next.status, 'skipped');
+  assert.deepEqual(result.outputs, {});
+  assert.deepEqual(result.messages, []);
+});
+
 test('session memory crosses task boundaries, task memory stays scoped and separate runs start clean', async () => {
   const store = new InMemoryStore();
   const first = store.forTask('first');

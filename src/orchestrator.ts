@@ -83,20 +83,24 @@ export class Orchestrator {
     const followers = new Map<string, Task[]>();
     const ordered: Task[] = [];
     for (const task of tasks) {
-      if (!task || !isId(task.id) || !isId(task.agent) || typeof task.input !== 'string'
-          || (task.approval !== undefined && typeof task.approval !== 'boolean')) {
+      if (!task) throw new TypeError('Invalid task definition');
+      // Read each field once, including accessors on class instances.
+      const { id, agent, input, approval, dependsOn = [] } = task;
+      if (!isId(id) || !isId(agent) || typeof input !== 'string'
+          || (approval !== undefined && typeof approval !== 'boolean')) {
         throw new TypeError('Invalid task definition');
       }
-      if (remaining.has(task.id)) throw new Error(`Duplicate task ID: ${task.id}`);
-      const edges: readonly string[] = task.dependsOn === undefined ? [] : task.dependsOn;
-      if (!Array.isArray(edges) || new Set(edges).size !== edges.length) {
-        throw new Error(`Invalid or duplicate dependencies on ${task.id}`);
+      if (remaining.has(id)) throw new Error(`Duplicate task ID: ${id}`);
+      if (!Array.isArray(dependsOn)) throw new Error(`Invalid dependencies on ${id}`);
+      const edges: readonly string[] = Object.freeze([...dependsOn]);
+      if (new Set(edges).size !== edges.length) {
+        throw new Error(`Duplicate dependencies on ${id}`);
       }
-      const copy = Object.freeze({ ...task, dependsOn: Object.freeze([...edges]) });
-      remaining.set(task.id, edges.length);
+      const copy = Object.freeze({ id, agent, input, approval, dependsOn: edges });
+      remaining.set(id, edges.length);
       if (!edges.length) ordered.push(copy);
       for (const parent of edges) {
-        if (!isId(parent)) throw new Error(`Invalid dependency on ${task.id}`);
+        if (!isId(parent)) throw new Error(`Invalid dependency on ${id}`);
         const list = followers.get(parent) ?? [];
         list.push(copy);
         followers.set(parent, list);
@@ -195,6 +199,7 @@ export class Orchestrator {
     job.result = { status: 'running' };
     run.log(task, 'task.started');
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const expiresAt = performance.now() + this.#timeoutMs;
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
@@ -203,6 +208,9 @@ export class Orchestrator {
     });
     try {
       const output = await Promise.race([this.#engine.execute(task, context), deadline]);
+      // Synchronous callbacks can delay the timer until after this continuation.
+      if (performance.now() >= expiresAt) controller.abort();
+      signal.throwIfAborted();
       if (typeof output !== 'string') throw new TypeError('Task output must be a string');
       job.result = { status: 'completed', output };
       for (const message of outbox) run.messages.push(message);

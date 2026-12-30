@@ -11,11 +11,11 @@ The verification command checks strict TypeScript, runs the automated suite and 
 
 ## Local verification
 
-The release check passed on macOS 15.1.1 with Node.js 26.15.1 and npm 11.21.3. All 24 tests passed, with no skips. Type checking and the offline walkthrough also passed.
+The release check passed on macOS 15.1.1 with Node.js 26.15.1 and npm 11.21.3. All 26 tests passed, with no skips. Type checking and the offline walkthrough also passed.
 
 | Suite | Tests | What the checks establish |
 | --- | ---: | --- |
-| [Workflow](../tests/workflow.test.mjs) | 11 | Two agents exchange a message and a tool result. Tests cover graph ordering, concurrent work, aggregation, scoped memory, approval and resumption, timeouts, failed dependencies and event logs. |
+| [Workflow](../tests/workflow.test.mjs) | 13 | Two agents exchange a message and a tool result. Tests cover graph ordering, concurrent work, aggregation, scoped memory, approval including class accessors, resumption, synchronous and asynchronous timeouts, failed dependencies and event logs. |
 | [Execution engine](../tests/engine.test.mjs) | 5 | Agents can be disabled and enabled. Duplicate registrations, invalid arguments, unauthorized calls, expired handles and cancelled memory writes fail. |
 | [Model adapter](../tests/model.test.mjs) | 5 | An injected transport checks request construction, text extraction, missing configuration, malformed or failed replies, timeout and cancellation. |
 | [CLI](../tests/demo.test.mjs) | 3 | Child processes with empty environments exercise the default pause, trace, review, approval and rejection. The guide's two references match the actual class declarations. |
