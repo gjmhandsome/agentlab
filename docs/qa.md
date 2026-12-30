@@ -11,7 +11,7 @@ The verification command checks strict TypeScript, runs the automated suite and 
 
 ## Local verification
 
-The release check passed on macOS 15.1.1 with Node.js 26.15.1 and npm 11.21.3. All 30 tests passed, with no skips. Type checking and the offline walkthrough also passed.
+The suite has 30 Node.js checks and one PowerShell check. If `pwsh` is missing from your PATH, only the PowerShell check is skipped. To run it separately, use `node --test --test-name-pattern=PowerShell tests/demo.test.mjs`.
 
 | Suite | Tests | What the checks establish |
 | --- | ---: | --- |
@@ -19,6 +19,7 @@ The release check passed on macOS 15.1.1 with Node.js 26.15.1 and npm 11.21.3. A
 | [Execution engine](../tests/engine.test.mjs) | 5 | Agents can be disabled and enabled. Duplicate registrations, invalid arguments, unauthorized calls, expired handles and cancelled memory writes fail. |
 | [Model adapter](../tests/model.test.mjs) | 5 | An injected transport checks request construction, text extraction, missing configuration, malformed or failed replies, timeout and cancellation. |
 | [CLI](../tests/demo.test.mjs) | 6 | Child processes with empty environments exercise the default pause, trace, review, approval, rejection, help, piped input, EOF and missing model configuration. The guide's two references match the actual class declarations. |
+| [PowerShell 7](../tests/demo.test.mjs) | 1 | The test runs the [quick start snippet](quick-start.md#inspect-the-guide-in-powershell-7) for approval and rejection. It checks the Node exit code, total and guide event counts, and final guide event. |
 
 The concurrency test uses a barrier. The first worker waits for the second to enter, and a third worker must stay queued until a slot opens. The test verifies a peak of two active workers and checks that the final agent uses all three outputs. This measures overlap without making a speed claim.
 

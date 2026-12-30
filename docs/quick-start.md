@@ -43,6 +43,28 @@ In this example there are 13 events at the checkpoint, 18 in the approved run an
 
 With `--trace`, standard output contains a human-readable summary and one JSON object per event on lines beginning with `{`. Prompts and diagnostics go to standard error. On macOS or Linux you can isolate events with `node examples/demo.ts --approve --trace | grep '^{'`. Inspect the CLI exit status directly when testing rejection, since the pipeline may report the status of grep.
 
+### Inspect the guide in PowerShell 7
+
+From the repository root, capture Node's exit code before filtering the output. Parse each event separately so the summary stays out of the JSON parser.
+
+```powershell
+$lines = node examples/demo.ts --approve --trace
+$exitCode = $LASTEXITCODE
+$events = @($lines | Where-Object { $_.StartsWith('{') } |
+    ForEach-Object { ConvertFrom-Json -InputObject $_ })
+$guide = $events | Where-Object { $_.taskId -eq 'guide' }
+[pscustomobject]@{
+    ExitCode = $exitCode
+    EventCount = $events.Count
+    GuideEventCount = $guide.Count
+    LastGuideEvent = $guide[-1].event
+}
+```
+
+With `--approve`, expect exit code 0, 18 events and a guide ending in `task.completed`. Replace `--approve` with `--reject` and rerun the block. Expect exit code 1 and 14 events. The guide stops after `approval.requested, approval.rejected`.
+
+## Check the project
+
 Install the locked development tools with `npm ci --ignore-scripts`, then run `npm run verify`. To isolate a test, use `node --test tests/workflow.test.mjs`. If Node reports unsupported syntax, check `node --version` and the repository's .nvmrc.
 
 ## Optional model commentary
