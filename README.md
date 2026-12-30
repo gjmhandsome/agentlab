@@ -31,7 +31,9 @@ flowchart LR
   editor --> guide[Reading guide]
 ```
 
-Run `node examples/demo.ts --review` to make the decision yourself. Without a decision flag the CLI prints the waiting state and exits. An application can keep the orchestrator alive and resume the same run using its ID.
+Run `node examples/demo.ts --review --trace` to make the decision yourself. Answer `n` to see what the editor skips. Both lookups remain in the trace. The editor never starts. See [the two outcomes](docs/quick-start.md#check-the-two-references) or run `node examples/demo.ts --help` for the available options.
+
+Without a decision flag the CLI prints the waiting state and exits. An application can keep the orchestrator alive and resume the same run using its ID.
 
 ## Build your own workflow
 

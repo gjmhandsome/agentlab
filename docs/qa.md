@@ -11,14 +11,14 @@ The verification command checks strict TypeScript, runs the automated suite and 
 
 ## Local verification
 
-The release check passed on macOS 15.1.1 with Node.js 26.15.1 and npm 11.21.3. All 26 tests passed, with no skips. Type checking and the offline walkthrough also passed.
+The release check passed on macOS 15.1.1 with Node.js 26.15.1 and npm 11.21.3. All 30 tests passed, with no skips. Type checking and the offline walkthrough also passed.
 
 | Suite | Tests | What the checks establish |
 | --- | ---: | --- |
-| [Workflow](../tests/workflow.test.mjs) | 13 | Two agents exchange a message and a tool result. Tests cover graph ordering, concurrent work, aggregation, scoped memory, approval including class accessors, resumption, synchronous and asynchronous timeouts, failed dependencies and event logs. |
+| [Workflow](../tests/workflow.test.mjs) | 14 | Two agents exchange a message and a tool result. Tests cover graph ordering, concurrent work, aggregation, scoped memory, approval including class accessors, resumption, synchronous and asynchronous timeouts, failed dependencies, event logs and the [permission and validation checks](tool-system.md#trace-and-model-boundaries). |
 | [Execution engine](../tests/engine.test.mjs) | 5 | Agents can be disabled and enabled. Duplicate registrations, invalid arguments, unauthorized calls, expired handles and cancelled memory writes fail. |
 | [Model adapter](../tests/model.test.mjs) | 5 | An injected transport checks request construction, text extraction, missing configuration, malformed or failed replies, timeout and cancellation. |
-| [CLI](../tests/demo.test.mjs) | 3 | Child processes with empty environments exercise the default pause, trace, review, approval and rejection. The guide's two references match the actual class declarations. |
+| [CLI](../tests/demo.test.mjs) | 6 | Child processes with empty environments exercise the default pause, trace, review, approval, rejection, help, piped input, EOF and missing model configuration. The guide's two references match the actual class declarations. |
 
 The concurrency test uses a barrier. The first worker waits for the second to enter, and a third worker must stay queued until a slot opens. The test verifies a peak of two active workers and checks that the final agent uses all three outputs. This measures overlap without making a speed claim.
 

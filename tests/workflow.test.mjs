@@ -190,6 +190,31 @@ test('a failing agent leaves a safe error and keeps runtime data out of logs', a
   assert.ok(!JSON.stringify([result.logs, result.tasks.work.error]).includes(marker));
 });
 
+test('tool events distinguish permissions, input checks and actual handler calls', async () => {
+  const scenarios = [
+    { allowed: false, input: 'Engine', error: 'tool.denied', events: ['tool.failed'], checks: 0, calls: 0 },
+    { allowed: true, input: 'Other', error: 'tool.invalid', events: ['tool.started', 'tool.failed'], checks: 1, calls: 0 },
+    { allowed: true, input: 'Engine', error: undefined, events: ['tool.started', 'tool.completed'], checks: 1, calls: 1 },
+  ];
+  for (const scenario of scenarios) {
+    let checks = 0;
+    let calls = 0;
+    const lookup = {
+      name: 'locate', description: 'Find the engine',
+      validate(value) { checks++; return value === 'Engine'; },
+      run() { calls++; return 'engine.ts'; },
+    };
+    const reader = agent('reader', ctx => ctx.callTool('locate', ctx.task.input), scenario.allowed ? ['locate'] : []);
+    const result = await workflow([reader], {}, [lookup]).run([{ ...task('read', 'reader'), input: scenario.input }]);
+    assert.equal(result.tasks.read.errorCode, scenario.error);
+    assert.equal(result.outputs.read, scenario.error ? undefined : 'engine.ts');
+    const events = result.logs.map(row => row.event).filter(name => name.startsWith('tool.'));
+    assert.deepEqual(events, scenario.events);
+    assert.equal(checks, scenario.checks);
+    assert.equal(calls, scenario.calls);
+  }
+});
+
 test('tool failures retain their error code while keeping arguments and callback text out of logs', async () => {
   const marker = 'sample-user-data';
   const run = workflow([

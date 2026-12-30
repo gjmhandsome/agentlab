@@ -59,6 +59,20 @@ Use the supplied `signal` in cancellable I/O. Cancellation stops waiting for a r
 
 ## Trace and model boundaries
 
+The engine checks the agent's permissions before dispatch. The registry records `tool.started` when it begins handling a request, before it checks the arguments. To tell whether the handler ran, compare three cases in [the workflow test](../tests/workflow.test.mjs).
+
+```sh
+node --test --test-name-pattern="tool events distinguish" tests/workflow.test.mjs
+```
+
+| Case | Tool events in order | Validator calls | Handler calls | Task error |
+| --- | --- | ---: | ---: | --- |
+| No permission | `tool.failed` | 0 | 0 | `tool.denied` |
+| Unknown symbol | `tool.started`, `tool.failed` | 1 | 0 | `tool.invalid` |
+| Accepted symbol | `tool.started`, `tool.completed` | 1 | 1 | None |
+
+The test counts calls inside the validator and handler. A handler that throws can produce the same two tool events as an invalid input. Inspect the failed task's code for the difference when the agent lets the error propagate.
+
 The engine emits fixed lifecycle events such as `tool.started` and `agent.completed`. Callback calls to `log` produce a generic `agent.event`. The trace omits arguments, outputs and raw exception text. Task and agent IDs are public trace fields. Keep private data out of IDs. Returned messages, outputs and application console logs must be reviewed separately before sharing.
 
 The optional [model adapter](../src/model.ts) reads configuration when the application calls `createOpenAIModel()`. It sends the supplied prompt as a single text request, sets `store: false`, rejects redirects and applies a 15-second default timeout. It provides no model-controlled tools. [Quick start](quick-start.md) describes the separate approval step in the demo. In tests, pass both a dummy `env` and a replacement `fetch` as shown in [the mock tests](../tests/model.test.mjs).
