@@ -76,6 +76,8 @@ export interface TaskResult {
 
 export interface LogEntry {
   readonly timestamp: string;
+  /** Monotonic event offset anchored once to the run's wall clock. */
+  readonly timeUnixNano?: string;
   readonly runId: string;
   readonly event: string;
   readonly taskId: string;

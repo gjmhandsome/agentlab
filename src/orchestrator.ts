@@ -24,6 +24,7 @@ const runtimeEvents = new Set([
 
 class Session {
   readonly id = randomUUID();
+  readonly #epoch = BigInt(Date.now()) * 1_000_000n - process.hrtime.bigint();
   readonly memory = new InMemoryStore();
   readonly jobs = new Map<string, Job>();
   readonly messages: Message[] = [];
@@ -36,8 +37,10 @@ class Session {
   }
 
   log(task: Task, event: string, errorCode?: string): void {
+    const time = this.#epoch + process.hrtime.bigint();
     this.logs.push({
-      timestamp: new Date().toISOString(), runId: this.id, taskId: task.id, agentId: task.agent, event,
+      timestamp: new Date(Number(time / 1_000_000n)).toISOString(), timeUnixNano: time.toString(),
+      runId: this.id, taskId: task.id, agentId: task.agent, event,
       ...(errorCode ? { errorCode } : {}),
     });
   }

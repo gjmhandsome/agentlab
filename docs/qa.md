@@ -11,10 +11,13 @@ The verification command checks strict TypeScript, runs the automated suite and 
 
 ## Local verification
 
-The suite has 30 Node.js checks and one PowerShell check. If `pwsh` is missing from your PATH, only the PowerShell check is skipped. To run it separately, use `node --test --test-name-pattern=PowerShell tests/demo.test.mjs`.
+If `pwsh` is missing from your local PATH, only the PowerShell check is skipped. The GitHub Actions matrix requires it on Ubuntu and Windows. To run it separately, use `node --test --test-name-pattern=PowerShell tests/demo.test.mjs`.
 
 | Suite | Tests | What the checks establish |
 | --- | ---: | --- |
+| [Completion order](../tests/trace-order.test.mjs) | 2 | Force each lookup to finish first and check both approval outcomes. |
+| [Review](../tests/review.test.mjs) | 8 | Check 120 permutations, approvals, skipped work, malformed files, minimal exports and reviewer exits. |
+| [Timing](../tests/timing.test.mjs) | 3 | Link recorded timestamps with scheduler milestones. Check serial and parallel intervals, rejected runs and file handling. |
 | [Workflow](../tests/workflow.test.mjs) | 14 | Two agents exchange a message and a tool result. Tests cover graph ordering, concurrent work, aggregation, scoped memory, approval including class accessors, resumption, synchronous and asynchronous timeouts, failed dependencies, event logs and the [permission and validation checks](tool-system.md#trace-and-model-boundaries). |
 | [Execution engine](../tests/engine.test.mjs) | 5 | Agents can be disabled and enabled. Duplicate registrations, invalid arguments, unauthorized calls, expired handles and cancelled memory writes fail. |
 | [Model adapter](../tests/model.test.mjs) | 5 | An injected transport checks request construction, text extraction, missing configuration, malformed or failed replies, timeout and cancellation. |

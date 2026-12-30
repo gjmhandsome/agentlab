@@ -2,9 +2,13 @@
 
 **What does “Reject” actually stop?**
 
-[**Compare two recorded runs in your browser →**](https://gjmhandsome.github.io/projects/#handoff)
+[**Find the early approval →**](https://gjmhandsome.github.io/trace-review/) · [Compare the two outcomes](https://gjmhandsome.github.io/projects/#handoff) · [Review your own run](docs/trace-review.md)
 
 Two scripted agents read this TypeScript repository in parallel. Both lookups finish before you see the approval prompt. Select **Rejected** and open the event log. The run ends at event 14. Select **Approved** and a third agent turns the references into a reading guide by event 18.
+
+In **Early approval**, I moved the request ahead of the second lookup’s completion. Trace Review flags event 12 and names the unfinished task. **Reordered** is a valid recording with the lookups reversed.
+
+![Trace Review highlights the approval request at event 12. The tools task completes at 13.](qa/trace-review.png)
 
 [Quick start](docs/quick-start.md) · [Architecture](docs/architecture.md) · [Agent design](docs/agent-design.md) · [Tools](docs/tool-system.md) · [Roadmap](docs/roadmap.md)
 
@@ -36,6 +40,17 @@ flowchart LR
 Run `node examples/demo.ts --review --trace` to make the decision yourself. Answer `n` to see what the editor skips. Both lookups remain in the trace. The editor never starts. See [the two outcomes](docs/quick-start.md#check-the-two-references) or run `node examples/demo.ts --help` for the available options.
 
 Without a decision flag the CLI prints the waiting state and exits. An application can keep the orchestrator alive and resume the same run using its ID.
+
+## Check order and timing on the same run
+
+```sh
+node examples/capture.ts my-run
+node review.ts --require-complete my-run/order.json
+```
+
+Choose a new directory. Open `order.json` in [Trace Review](https://gjmhandsome.github.io/trace-review/) and `timing.json` in [Spanfold](https://gjmhandsome.github.io/spanfold/). In [one recorded pair](experiments/paired-runs/README.md) the parallel reads overlapped by about 400 µs, yet that run took longer overall. Both runs respected the same review boundary.
+
+Use `node examples/demo.ts --export | node review.ts -` to check a waiting run without writing files. The [format and CLI guide](docs/trace-review.md) explains valid rejection, exit codes and the limits of a recorded trace.
 
 ## Test the order that matters
 

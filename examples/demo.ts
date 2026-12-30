@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stderr } from 'node:process';
 import {
-  AgentEngine, AgentRegistry, Orchestrator, ToolRegistry, createOpenAIModel,
+  AgentEngine, AgentRegistry, Orchestrator, ToolRegistry, createOpenAIModel, exportTrace,
   type Task, type AgentContext,
 } from '../src/index.ts';
 
@@ -16,7 +16,7 @@ function isSymbol(value: unknown): value is string {
   return typeof value === 'string' && symbols.has(value);
 }
 
-export function createWalkthrough(useModel = false) {
+export function createWalkthrough(useModel = false, concurrency = 2) {
   const tools = new ToolRegistry().register({
     name: 'locate',
     description: 'Find an exported class in the AgentLab source tree.',
@@ -62,10 +62,10 @@ export function createWalkthrough(useModel = false) {
     { id: 'guide', agent: 'editor', input: 'Where is a tool call checked?',
       dependsOn: ['engine', 'tools'], approval: true },
   ];
-  return { orchestrator: new Orchestrator(new AgentEngine(agents, tools), { concurrency: 2, timeoutMs: 20000 }), tasks };
+  return { orchestrator: new Orchestrator(new AgentEngine(agents, tools), { concurrency, timeoutMs: 20000 }), tasks };
 }
 
-const usage = 'Usage: node examples/demo.ts [--approve | --reject | --review [--model]] [--trace]';
+const usage = 'Usage: node examples/demo.ts [--approve | --reject | --review [--model]] [--trace | --export]';
 
 async function main(args: string[]) {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
@@ -76,12 +76,16 @@ async function main(args: string[]) {
       '--approve  Assemble the local guide without a prompt.',
       '--reject   Decline the guide and exit with status 1.',
       '--trace    Print each event as one JSON line alongside the summary.',
+      '--export   Write one portable trace to stdout for the reviewer. Offline only.',
       '--model    With --review only, ask before sending the guide to OpenAI. Charges may apply.',
     ].join('\n'));
     return;
   }
   const online = args.includes('--model');
-  if (args.some(arg => !['--model', '--review', '--approve', '--reject', '--trace'].includes(arg))
+  const exporting = args.includes('--export');
+  if (args.some(arg => !['--model', '--review', '--approve', '--reject', '--trace', '--export'].includes(arg))
+      || (exporting && (online || args.includes('--trace')))
+      || new Set(args).size !== args.length
       || args.filter(arg => ['--review', '--approve', '--reject'].includes(arg)).length > 1
       || (online && !args.includes('--review'))) {
     console.error(usage);
@@ -90,7 +94,8 @@ async function main(args: string[]) {
   }
   const { orchestrator, tasks } = createWalkthrough(online);
   let run = await orchestrator.run(tasks);
-  console.log('Source checks:', run.status, run.outputs);
+  if (!exporting) console.log('Source checks:', run.status, run.outputs);
+  else if (args.includes('--review')) console.error('Source checks:', run.status, run.outputs);
   if (run.status === 'waiting') {
     let approved = args.includes('--approve');
     if (args.includes('--review')) {
@@ -107,6 +112,10 @@ async function main(args: string[]) {
         }
       } finally { terminal.close(); }
     } else if (!approved && !args.includes('--reject')) {
+      if (exporting) {
+        console.log(JSON.stringify(exportTrace(tasks, run)));
+        return;
+      }
       if (args.includes('--trace')) for (const event of run.logs) console.log(JSON.stringify(event));
       console.log('Waiting for approval. Start a new run with node examples/demo.ts --review to decide.');
       return;
@@ -114,8 +123,11 @@ async function main(args: string[]) {
     run = await orchestrator.resume(run.id, { guide: approved });
   }
   if (args.includes('--trace')) for (const event of run.logs) console.log(JSON.stringify(event));
-  console.log('Run', run.status, '· guide', run.tasks.guide?.status);
-  if (run.outputs.guide) console.log(run.outputs.guide);
+  if (exporting) console.log(JSON.stringify(exportTrace(tasks, run)));
+  else {
+    console.log('Run', run.status, '· guide', run.tasks.guide?.status);
+    if (run.outputs.guide) console.log(run.outputs.guide);
+  }
   if (run.status === 'failed') {
     for (const [id, task] of Object.entries(run.tasks)) {
       if (task.status === 'failed') console.error('Task ' + id + ' failed (' + task.errorCode + ').');

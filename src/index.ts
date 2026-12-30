@@ -5,3 +5,5 @@ export * from './orchestrator.ts';
 export * from './tools.ts';
 export * from './memory.ts';
 export * from './model.ts';
+export * from './trace.ts';
+export * from './otlp.ts';

@@ -4,10 +4,14 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
+        os: [ubuntu-latest]
         node: ['24.x', '26.x']
+        include:
+          - os: windows-latest
+            node: '26.x'
     steps:
       - uses: actions/checkout@v4
         with:

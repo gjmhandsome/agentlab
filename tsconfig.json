@@ -17,6 +17,8 @@
   },
   "include": [
     "src/**/*.ts",
-    "examples/**/*.ts"
+    "examples/**/*.ts",
+    "review.ts",
+    "web/**/*.ts"
   ]
 }

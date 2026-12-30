@@ -31,6 +31,8 @@ Run the last command again to try the other answer. Each invocation creates a fr
 
 ## Read a trace
 
+To check the order automatically, use `node examples/demo.ts --approve --export | node review.ts -`. To follow the same run in two tools, use [the paired capture](../experiments/paired-runs/README.md). See the [reviewer guide](trace-review.md) for your own task graphs.
+
 Without a decision flag the CLI stops at `approval.requested` and exits successfully. For repeatable local comparisons, try these commands separately. The rejection command deliberately exits with status 1.
 
 ```sh

@@ -95,7 +95,7 @@ test('the PowerShell quick start preserves the CLI status and counts only trace 
       '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
       `& {\n${script}\n} | ConvertTo-Json -Compress`
     ], {cwd: fileURLToPath(root), encoding: 'utf8', timeout: 15000});
-    if (run.error?.code === 'ENOENT') return t.skip('PowerShell 7 is not installed');
+    if (run.error?.code === 'ENOENT' && !process.env.GITHUB_ACTIONS) return t.skip('PowerShell 7 is not installed');
     assert.ifError(run.error);
     assert.equal(run.status, 0, run.stderr);
     if (!expected.EventCount) {
