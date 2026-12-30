@@ -1,0 +1,82 @@
+# AgentLab
+
+**An Open-Source Multi-Agent Engineering Playground.**
+
+Trace a tool call through a real TypeScript application. Two agents locate the relevant classes in this repository. A third combines their evidence into a reading guide after you approve the handoff. Change a dependency or deny a tool and inspect the resulting trace.
+
+[Quick start](docs/quick-start.md) · [Architecture](docs/architecture.md) · [Agent design](docs/agent-design.md) · [Tools](docs/tool-system.md) · [Roadmap](docs/roadmap.md)
+
+## Try it in a minute
+
+Use Node.js 24.12+ with native TypeScript support. The demo has no install step, API key or network requirement.
+
+```sh
+git clone https://github.com/gjmhandsome/agentlab.git
+cd agentlab
+node examples/demo.ts --approve --trace
+```
+
+The first two tasks inspect [engine.ts](src/engine.ts) and [tools.ts](src/tools.ts) concurrently. Look for `waiting`, followed by `Run completed · guide completed` and two file references. Open those lines in the same checkout. Line numbers are derived at runtime.
+
+```mermaid
+flowchart LR
+  plan[Validated task plan] --> scout[Scout]
+  plan --> review[Reviewer]
+  scout --> lookup[Read-only locate tool]
+  review --> lookup
+  lookup --> evidence[Two source locations]
+  evidence --> gate{Approval}
+  gate -->|Yes| editor[Editor]
+  gate -->|No| stop[Rejected]
+  editor --> guide[Reading guide]
+```
+
+Run `node examples/demo.ts --review` to make the decision yourself. Without a decision flag the CLI prints the waiting state and exits. An application can keep the orchestrator alive and resume the same run using its ID.
+
+## Build your own workflow
+
+The exported API accepts trusted TypeScript callbacks. A task names its agent and its direct dependencies. A tool validates its own inputs and agents declare which tools they can call. This example combines a source reference with a message.
+
+```ts
+import { AgentEngine, AgentRegistry, Orchestrator, ToolRegistry } from './src/index.ts';
+
+const agents = new AgentRegistry()
+  .register({
+    id: 'reader', description: 'Find the starting file',
+    run(ctx) {
+      ctx.send('answer', 'Read the registration first.');
+      return 'src/registry.ts';
+    },
+  })
+  .register({
+    id: 'writer', description: 'Explain where to begin',
+    run: ctx => ctx.dependencies.start + ' — ' + ctx.messages[0]?.text,
+  });
+
+const app = new Orchestrator(new AgentEngine(agents, new ToolRegistry()));
+const run = await app.run([
+  { id: 'start', agent: 'reader', input: 'Where are agents registered?' },
+  { id: 'answer', agent: 'writer', input: 'Explain the reference', dependsOn: ['start'] },
+]);
+console.log(run.outputs.answer);
+```
+
+See [the working example](examples/demo.ts) for runtime argument checks, parallel branches, separate memory scopes, human review and an optional model step.
+
+## Verify
+
+```sh
+npm ci --ignore-scripts
+npm run verify
+```
+
+This runs strict type checking, automated tests and the approved local workflow. The [QA notes](docs/qa.md) describe the checks. Tests use doubles for external model responses. There is no claim about model accuracy.
+
+## What this demonstrates
+
+- The offline agents use explicit policies and source lookups. Planning validates and orders a supplied graph. It does not infer a plan from arbitrary text.
+- The optional model adds commentary only after explicit confirmation. See [setup and data flow](docs/quick-start.md). Never commit credentials or include secrets in task IDs, inputs, messages or examples.
+- Memory and waiting runs live in one process. Callbacks share that process and must be trusted. Cancellation is cooperative. A timeout cannot reverse a completed external action.
+- Structured events are separate from returned outputs and messages. Treat the latter as potentially sensitive.
+
+[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

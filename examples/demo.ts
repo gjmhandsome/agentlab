@@ -1,0 +1,108 @@
+import { readFile } from 'node:fs/promises';
+import { createInterface } from 'node:readline/promises';
+import { stdin, stdout } from 'node:process';
+import {
+  AgentEngine, AgentRegistry, Orchestrator, ToolRegistry, createOpenAIModel,
+  type Task, type AgentContext,
+} from '../src/index.ts';
+
+// Only these public files are selectable. Never interpret a tool argument as a path.
+const symbols = new Map([
+  ['AgentEngine', 'src/engine.ts'],
+  ['ToolRegistry', 'src/tools.ts'],
+]);
+
+function isSymbol(value: unknown): value is string {
+  return typeof value === 'string' && symbols.has(value);
+}
+
+export function createWalkthrough(useModel = false) {
+  const tools = new ToolRegistry().register({
+    name: 'locate',
+    description: 'Find an exported class in the AgentLab source tree.',
+    validate: isSymbol,
+    async run(value: unknown) {
+      if (!isSymbol(value)) throw new Error('Unknown symbol');
+      const file = symbols.get(value)!;
+      const source = await readFile(new URL('../' + file, import.meta.url), 'utf8');
+      const line = source.split('\n').findIndex(row => row.includes('export class ' + value));
+      if (line < 0) throw new Error('Source has changed');
+      return file + ':' + (line + 1);
+    },
+  });
+
+  const find = async (ctx: AgentContext) => {
+    const path = await ctx.callTool('locate', ctx.task.input);
+    if (typeof path !== 'string') throw new Error('Expected a source reference');
+    ctx.memory.task.set('source', path);
+    ctx.send('guide', ctx.task.input + ' located');
+    return path;
+  };
+  const agents = new AgentRegistry()
+    .register({ id: 'scout', description: 'Locate the agent entry point.', tools: ['locate'], run: find })
+    .register({ id: 'reviewer', description: 'Locate the tool boundary.', tools: ['locate'], run: find })
+    .register({
+      id: 'editor', description: 'Combine verified source locations into a reading guide.',
+      async run(ctx) {
+        if (ctx.messages.length !== 2) throw new Error('Missing handoff');
+        const answer = [
+          '1. ' + ctx.dependencies.engine + ' — Check how the agent receives its tools.',
+          '2. ' + ctx.dependencies.tools + ' — Follow validation before the handler runs.',
+        ].join('\n');
+        ctx.memory.session.set('guide', answer);
+        if (!useModel) return answer;
+        const summarize = createOpenAIModel();
+        const note = await summarize('Explain this reading order in one sentence.\n' + answer, ctx.signal);
+        return answer + '\nModel commentary (unverified): ' + note;
+      },
+    });
+  const tasks: Task[] = [
+    { id: 'engine', agent: 'scout', input: 'AgentEngine' },
+    { id: 'tools', agent: 'reviewer', input: 'ToolRegistry' },
+    { id: 'guide', agent: 'editor', input: 'Where is a tool call checked?',
+      dependsOn: ['engine', 'tools'], approval: true },
+  ];
+  return { orchestrator: new Orchestrator(new AgentEngine(agents, tools), { concurrency: 2, timeoutMs: 20000 }), tasks };
+}
+
+async function main(args: string[]) {
+  const online = args.includes('--model');
+  if (args.some(arg => !['--model', '--review', '--approve', '--reject', '--trace'].includes(arg))
+      || args.filter(arg => ['--review', '--approve', '--reject'].includes(arg)).length > 1
+      || (online && !args.includes('--review'))) {
+    throw new Error('Usage: npm run demo -- [--approve | --reject | --review [--model]] [--trace]');
+  }
+  const { orchestrator, tasks } = createWalkthrough(online);
+  let run = await orchestrator.run(tasks);
+  console.log('Source checks:', run.status, run.outputs);
+  if (run.status === 'waiting') {
+    let approved = args.includes('--approve');
+    if (args.includes('--review')) {
+      const terminal = createInterface({ input: stdin, output: stdout });
+      try {
+        const prompt = online
+          ? 'Send the two references and reading hints to OpenAI? This can incur charges. [y/N] '
+          : 'Assemble the guide locally? [y/N] ';
+        stdout.write(prompt);
+        for await (const line of terminal) {
+          approved = line.trim().toLowerCase() === 'y';
+          break;
+        }
+      } finally { terminal.close(); }
+    } else if (!approved && !args.includes('--reject')) {
+      if (args.includes('--trace')) for (const event of run.logs) console.log(JSON.stringify(event));
+      console.log('Waiting for approval. Run again with --review for an interactive session.');
+      return;
+    }
+    run = await orchestrator.resume(run.id, { guide: approved });
+  }
+  if (args.includes('--trace')) for (const event of run.logs) console.log(JSON.stringify(event));
+  console.log('Run', run.status, '· guide', run.tasks.guide?.status);
+  if (run.outputs.guide) console.log(run.outputs.guide);
+  if (run.status === 'failed') process.exitCode = 1;
+}
+
+if (import.meta.main) main(process.argv.slice(2)).catch(error => {
+  console.error(error instanceof Error && error.message.startsWith('Usage:') ? error.message : 'Walkthrough failed. Check configuration and run the tests.');
+  process.exitCode = 1;
+});
