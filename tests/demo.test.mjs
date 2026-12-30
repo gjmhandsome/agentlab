@@ -59,3 +59,49 @@ test('the CLI rejects contradictory decisions and unattended model flags before 
     assert.equal(result.stdout, '');
   }
 });
+
+test('piped review and EOF preserve every trace record on a separate line', () => {
+  for (const input of ['y\n', 'n\n', '\n', '']) {
+    const approved = input === 'y\n';
+    const result = cli(['--review', '--trace'], input);
+    assert.equal(result.status, approved ? 0 : 1);
+    assert.match(result.stderr, /Assemble the guide locally/);
+    assert.doesNotMatch(result.stdout, /Assemble the guide/);
+    const records = result.stdout.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line));
+    assert.equal(new Set(records.map(record => record.runId)).size, 1);
+    for (const id of ['engine', 'tools']) {
+      assert.deepEqual(records.filter(record => record.taskId === id).map(record => record.event), [
+        'task.started', 'agent.started', 'tool.started', 'tool.completed', 'agent.completed', 'task.completed',
+      ]);
+    }
+    assert.deepEqual(records.filter(record => record.taskId === 'guide').map(record => record.event),
+      approved ? ['approval.requested', 'approval.granted', 'task.started', 'agent.started', 'agent.completed', 'task.completed']
+        : ['approval.requested', 'approval.rejected']);
+  }
+});
+
+test('missing model settings report a fixed failure code and an offline retry without a trace', () => {
+  const result = cli(['--review', '--model'], 'y\n');
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /Run failed · guide failed/);
+  assert.match(result.stderr, /guide.*agent\.failed/);
+  assert.match(result.stderr, /node examples\/demo\.ts --review/);
+  assert.doesNotMatch(result.stdout + result.stderr, /Set OPENAI_|Error:|Authorization:|Bearer |at file:/);
+  const rejection = cli(['--review', '--model'], 'n\n');
+  assert.equal(rejection.status, 1);
+  assert.match(rejection.stdout, /guide rejected/);
+  assert.doesNotMatch(rejection.stderr, /agent\.failed|retry/i);
+});
+
+test('help is available before installing any packages and never starts a run', () => {
+  for (const flag of ['--help', '-h']) {
+    const result = cli([flag]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /node examples\/demo\.ts/);
+    for (const option of ['--review', '--approve', '--reject', '--trace', '--model']) {
+      assert(result.stdout.includes(option));
+    }
+    assert.doesNotMatch(result.stdout, /Source checks:|approval\.requested/);
+    assert.equal(result.stderr, '');
+  }
+});

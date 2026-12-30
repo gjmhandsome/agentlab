@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { stdin, stdout } from 'node:process';
+import { stdin, stderr } from 'node:process';
 import {
   AgentEngine, AgentRegistry, Orchestrator, ToolRegistry, createOpenAIModel,
   type Task, type AgentContext,
@@ -65,12 +65,28 @@ export function createWalkthrough(useModel = false) {
   return { orchestrator: new Orchestrator(new AgentEngine(agents, tools), { concurrency: 2, timeoutMs: 20000 }), tasks };
 }
 
+const usage = 'Usage: node examples/demo.ts [--approve | --reject | --review [--model]] [--trace]';
+
 async function main(args: string[]) {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+    console.log([
+      usage, '',
+      'With no decision flag, inspect both references and exit at the approval step.',
+      '--review   Ask before assembling the guide. Only y approves. Closed input rejects.',
+      '--approve  Assemble the local guide without a prompt.',
+      '--reject   Decline the guide and exit with status 1.',
+      '--trace    Print each event as one JSON line alongside the summary.',
+      '--model    With --review only, ask before sending the guide to OpenAI. Charges may apply.',
+    ].join('\n'));
+    return;
+  }
   const online = args.includes('--model');
   if (args.some(arg => !['--model', '--review', '--approve', '--reject', '--trace'].includes(arg))
       || args.filter(arg => ['--review', '--approve', '--reject'].includes(arg)).length > 1
       || (online && !args.includes('--review'))) {
-    throw new Error('Usage: npm run demo -- [--approve | --reject | --review [--model]] [--trace]');
+    console.error(usage);
+    process.exitCode = 1;
+    return;
   }
   const { orchestrator, tasks } = createWalkthrough(online);
   let run = await orchestrator.run(tasks);
@@ -78,12 +94,13 @@ async function main(args: string[]) {
   if (run.status === 'waiting') {
     let approved = args.includes('--approve');
     if (args.includes('--review')) {
-      const terminal = createInterface({ input: stdin, output: stdout });
+      const terminal = createInterface({ input: stdin, output: stderr, terminal: Boolean(stdin.isTTY && stderr.isTTY) });
       try {
         const prompt = online
-          ? 'Send the two references and reading hints to OpenAI? This can incur charges. [y/N] '
-          : 'Assemble the guide locally? [y/N] ';
-        stdout.write(prompt);
+          ? 'Send the two references and reading hints to OpenAI? This can incur charges. [y/N]'
+          : 'Assemble the guide locally? [y/N]';
+        // Piped input and EOF do not echo a newline. Keep prompts off the trace stream.
+        console.error(prompt);
         for await (const line of terminal) {
           approved = line.trim().toLowerCase() === 'y';
           break;
@@ -91,7 +108,7 @@ async function main(args: string[]) {
       } finally { terminal.close(); }
     } else if (!approved && !args.includes('--reject')) {
       if (args.includes('--trace')) for (const event of run.logs) console.log(JSON.stringify(event));
-      console.log('Waiting for approval. Run again with --review for an interactive session.');
+      console.log('Waiting for approval. Start a new run with node examples/demo.ts --review to decide.');
       return;
     }
     run = await orchestrator.resume(run.id, { guide: approved });
@@ -99,10 +116,18 @@ async function main(args: string[]) {
   if (args.includes('--trace')) for (const event of run.logs) console.log(JSON.stringify(event));
   console.log('Run', run.status, '· guide', run.tasks.guide?.status);
   if (run.outputs.guide) console.log(run.outputs.guide);
-  if (run.status === 'failed') process.exitCode = 1;
+  if (run.status === 'failed') {
+    for (const [id, task] of Object.entries(run.tasks)) {
+      if (task.status === 'failed') console.error('Task ' + id + ' failed (' + task.errorCode + ').');
+    }
+    if (online && run.tasks.guide?.status === 'failed') {
+      console.error('Check your model settings or retry offline with node examples/demo.ts --review');
+    }
+    process.exitCode = 1;
+  }
 }
 
-if (import.meta.main) main(process.argv.slice(2)).catch(error => {
-  console.error(error instanceof Error && error.message.startsWith('Usage:') ? error.message : 'Walkthrough failed. Check configuration and run the tests.');
+if (import.meta.main) main(process.argv.slice(2)).catch(() => {
+  console.error('Walkthrough failed. Check configuration and run the tests.');
   process.exitCode = 1;
 });
