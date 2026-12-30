@@ -50,18 +50,27 @@ From the repository root, capture Node's exit code before filtering the output. 
 ```powershell
 $lines = node examples/demo.ts --approve --trace
 $exitCode = $LASTEXITCODE
-$events = @($lines | Where-Object { $_.StartsWith('{') } |
+$events = @($lines | Where-Object { $_ -like '{*' } |
     ForEach-Object { ConvertFrom-Json -InputObject $_ })
-$guide = $events | Where-Object { $_.taskId -eq 'guide' }
+$guide = @($events | Where-Object { $_.taskId -eq 'guide' })
 [pscustomobject]@{
     ExitCode = $exitCode
     EventCount = $events.Count
     GuideEventCount = $guide.Count
-    LastGuideEvent = $guide[-1].event
+    LastGuideEvent = if ($guide.Count) { $guide[-1].event } else { $null }
 }
 ```
 
-With `--approve`, expect exit code 0, 18 events and a guide ending in `task.completed`. Replace `--approve` with `--reject` and rerun the block. Expect exit code 1 and 14 events. The guide stops after `approval.requested, approval.rejected`.
+Change the decision flags on the first line and rerun the whole block. The counts distinguish a rejected guide from an invalid command, even though both exit with code 1.
+
+| Decision flags | ExitCode | EventCount | GuideEventCount | LastGuideEvent |
+| --- | ---: | ---: | ---: | --- |
+| None (keep `--trace`) | 0 | 13 | 1 | `approval.requested` |
+| `--approve` | 0 | 18 | 6 | `task.completed` |
+| `--reject` | 1 | 14 | 2 | `approval.rejected` |
+| `--approve --reject` | 1 | 0 | 0 | `$null` |
+
+The last row deliberately passes conflicting flags. Node prints usage to standard error before the workflow starts. PowerShell displays the missing event as a blank field. Pipe the summary object to `ConvertTo-Json` to see the explicit `null`.
 
 ## Check the project
 

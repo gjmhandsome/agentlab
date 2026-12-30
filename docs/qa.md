@@ -19,7 +19,7 @@ The suite has 30 Node.js checks and one PowerShell check. If `pwsh` is missing f
 | [Execution engine](../tests/engine.test.mjs) | 5 | Agents can be disabled and enabled. Duplicate registrations, invalid arguments, unauthorized calls, expired handles and cancelled memory writes fail. |
 | [Model adapter](../tests/model.test.mjs) | 5 | An injected transport checks request construction, text extraction, missing configuration, malformed or failed replies, timeout and cancellation. |
 | [CLI](../tests/demo.test.mjs) | 6 | Child processes with empty environments exercise the default pause, trace, review, approval, rejection, help, piped input, EOF and missing model configuration. The guide's two references match the actual class declarations. |
-| [PowerShell 7](../tests/demo.test.mjs) | 1 | The test runs the [quick start snippet](quick-start.md#inspect-the-guide-in-powershell-7) for approval and rejection. It checks the Node exit code, total and guide event counts, and final guide event. |
+| [PowerShell 7](../tests/demo.test.mjs) | 1 | The [quick start snippet](quick-start.md#inspect-the-guide-in-powershell-7) runs with no decision, approval, rejection and conflicting flags. The test checks the Node exit code, event counts and final guide event. Conflicting flags must preserve the usage diagnostic and yield a null final event. |
 
 The concurrency test uses a barrier. The first worker waits for the second to enter, and a third worker must stay queued until a slot opens. The test verifies a peak of two active workers and checks that the final agent uses all three outputs. This measures overlap without making a speed claim.
 
