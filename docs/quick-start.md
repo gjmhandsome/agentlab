@@ -43,6 +43,37 @@ In this example there are 13 events at the checkpoint, 18 in the approved run an
 
 With `--trace`, standard output contains a human-readable summary and one JSON object per event on lines beginning with `{`. Prompts and diagnostics go to standard error. On macOS or Linux you can isolate events with `node examples/demo.ts --approve --trace | grep '^{'`. Inspect the CLI exit status directly when testing rejection, since the pipeline may report the status of grep.
 
+### Inspect the guide in PowerShell 7
+
+From the repository root, capture Node's exit code before filtering the output. Parse each event separately so the summary stays out of the JSON parser.
+
+```powershell
+$lines = node examples/demo.ts --approve --trace
+$exitCode = $LASTEXITCODE
+$events = @($lines | Where-Object { $_ -like '{*' } |
+    ForEach-Object { ConvertFrom-Json -InputObject $_ })
+$guide = @($events | Where-Object { $_.taskId -eq 'guide' })
+[pscustomobject]@{
+    ExitCode = $exitCode
+    EventCount = $events.Count
+    GuideEventCount = $guide.Count
+    LastGuideEvent = if ($guide.Count) { $guide[-1].event } else { $null }
+}
+```
+
+Change the decision flags on the first line and rerun the whole block. The counts distinguish a rejected guide from an invalid command, even though both exit with code 1.
+
+| Decision flags | ExitCode | EventCount | GuideEventCount | LastGuideEvent |
+| --- | ---: | ---: | ---: | --- |
+| None (keep `--trace`) | 0 | 13 | 1 | `approval.requested` |
+| `--approve` | 0 | 18 | 6 | `task.completed` |
+| `--reject` | 1 | 14 | 2 | `approval.rejected` |
+| `--approve --reject` | 1 | 0 | 0 | `$null` |
+
+The last row deliberately passes conflicting flags. Node prints usage to standard error before the workflow starts. PowerShell displays the missing event as a blank field. Pipe the summary object to `ConvertTo-Json` to see the explicit `null`.
+
+## Check the project
+
 Install the locked development tools with `npm ci --ignore-scripts`, then run `npm run verify`. To isolate a test, use `node --test tests/workflow.test.mjs`. If Node reports unsupported syntax, check `node --version` and the repository's .nvmrc.
 
 ## Optional model commentary

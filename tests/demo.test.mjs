@@ -80,6 +80,32 @@ test('piped review and EOF preserve every trace record on a separate line', () =
   }
 });
 
+test('the PowerShell quick start preserves the CLI status and counts only trace events', t => {
+  const doc = readFileSync(new URL('docs/quick-start.md', root), 'utf8');
+  const snippet = doc.match(/^```powershell\r?\n([\s\S]*?)^```/m)?.[1];
+  assert.ok(snippet?.includes('--approve'), 'missing PowerShell trace example');
+  for (const [decision, expected] of [
+    ['', {ExitCode: 0, EventCount: 13, GuideEventCount: 1, LastGuideEvent: 'approval.requested'}],
+    ['--approve', {ExitCode: 0, EventCount: 18, GuideEventCount: 6, LastGuideEvent: 'task.completed'}],
+    ['--reject', {ExitCode: 1, EventCount: 14, GuideEventCount: 2, LastGuideEvent: 'approval.rejected'}],
+    ['--approve --reject', {ExitCode: 1, EventCount: 0, GuideEventCount: 0, LastGuideEvent: null}],
+  ]) {
+    const script = snippet.replace('--approve', decision);
+    const run = spawnSync('pwsh', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+      `& {\n${script}\n} | ConvertTo-Json -Compress`
+    ], {cwd: fileURLToPath(root), encoding: 'utf8', timeout: 15000});
+    if (run.error?.code === 'ENOENT') return t.skip('PowerShell 7 is not installed');
+    assert.ifError(run.error);
+    assert.equal(run.status, 0, run.stderr);
+    if (!expected.EventCount) {
+      assert.match(run.stderr, /Usage: node examples\/demo\.ts/);
+      assert.doesNotMatch(run.stderr, /InvalidOperation|RuntimeException/);
+    }
+    assert.deepEqual(JSON.parse(run.stdout), expected, decision);
+  }
+});
+
 test('missing model settings report a fixed failure code and an offline retry without a trace', () => {
   const result = cli(['--review', '--model'], 'y\n');
   assert.equal(result.status, 1);
