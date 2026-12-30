@@ -1,8 +1,10 @@
 # AgentLab
 
-**An Open-Source Multi-Agent Engineering Playground.**
+**What does “Reject” actually stop?**
 
-Trace a tool call through a real TypeScript application. Two agents locate the relevant classes in this repository. A third combines their evidence into a reading guide after you approve the handoff. Change a dependency or deny a tool and inspect the resulting trace.
+[**Compare two recorded runs in your browser →**](https://gjmhandsome.github.io/projects/#handoff)
+
+Two scripted agents read this TypeScript repository in parallel. Both lookups finish before you see the approval prompt. Select **Rejected** and open the event log. The run ends at event 14. Select **Approved** and a third agent turns the references into a reading guide by event 18.
 
 [Quick start](docs/quick-start.md) · [Architecture](docs/architecture.md) · [Agent design](docs/agent-design.md) · [Tools](docs/tool-system.md) · [Roadmap](docs/roadmap.md)
 
@@ -34,6 +36,16 @@ flowchart LR
 Run `node examples/demo.ts --review --trace` to make the decision yourself. Answer `n` to see what the editor skips. Both lookups remain in the trace. The editor never starts. See [the two outcomes](docs/quick-start.md#check-the-two-references) or run `node examples/demo.ts --help` for the available options.
 
 Without a decision flag the CLI prints the waiting state and exits. An application can keep the orchestrator alive and resume the same run using its ID.
+
+## Test the order that matters
+
+Can two correct runs disagree on line seven? In a [100-run local experiment](experiments/trace-order/README.md), eight traces differed from the first trace for their decision. The lookups finished in a different order. All 100 waited for both results before requesting approval.
+
+```sh
+node experiments/trace-order/compare-runs.mjs
+```
+
+The script checks the dependency between tasks and tries an intentionally mistimed approval on a copy of each reference trace. The observed split can change from run to run. No model is involved.
 
 ## Build your own workflow
 
